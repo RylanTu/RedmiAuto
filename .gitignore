@@ -1,0 +1,16 @@
+# Local settings and build outputs
+*.ini
+*.ini.tmp
+*.exe
+*.obj
+*.o
+*.pdb
+*.dmp
+*.log
+/build/
+/dist/
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

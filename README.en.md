@@ -20,6 +20,7 @@
 
 <p align="center">
   <strong>18-second film</strong>
+  &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/download/v1.0.0/RedmiAuto-4K60.mp4">Download 4K landscape</a>
   &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/download/v1.0.0/RedmiAuto-Mobile-1080x1920-60.mp4">Download mobile portrait</a>
   &nbsp; · &nbsp; 60 fps
 </p>

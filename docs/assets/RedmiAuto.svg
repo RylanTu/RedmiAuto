@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" role="img" aria-label="RedmiAuto">
+ <g transform="translate(100 200)">
+  <path fill="#2352F5" d="M182 0 L664 0 Q699 0 674 30 L537 192 Q522 210 497 210 L286 210 Q216 210 216 280 L216 486 Q216 532 190 564 L54 727 Q39 745 25 725 Q0 687 0 612 L0 182 Q0 0 182 0Z"/>
+  <path fill="#00AC83" transform="rotate(180 500 400)" d="M182 0 L664 0 Q699 0 674 30 L537 192 Q522 210 497 210 L286 210 Q216 210 216 280 L216 486 Q216 532 190 564 L54 727 Q39 745 25 725 Q0 687 0 612 L0 182 Q0 0 182 0Z"/>
+ </g>
+</svg>

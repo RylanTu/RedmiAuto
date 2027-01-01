@@ -1,20 +1,30 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-  <img alt="RedmiAuto · REDMI G Pro 27U 2026 · Ctrl + Copilot" src="docs/assets/hero-light.png" width="100%">
-</picture>
+<h1 align="center">
+  <img src="docs/assets/RedmiAuto.svg" width="43" height="43" align="absmiddle" alt=""> RedmiAuto
+</h1>
 
 <p align="center">
-  <strong>电脑和 Xbox 共用一块屏幕，按一下快捷键就能切换。</strong>
+  按 <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> 切到 Xbox，再按一次切回电脑。
 </p>
 
 <p align="center">
   <a href="https://github.com/RylanTu/RedmiAuto/releases/latest/download/RedmiAuto.exe"><strong>下载 Windows x64 版</strong></a>
+  &nbsp; · &nbsp; <a href="#第一次使用">快速上手</a>
   &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/latest">版本说明</a>
   &nbsp; · &nbsp; <a href="README.en.md">English</a>
-  &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
 
-**RedmiAuto** 是为 **REDMI G Pro 27U 2026** 设计的 Windows 托盘工具。它通过显示器的局域网遥控接口切换输入，无需 ADB、额外驱动或显示器端应用。即使外屏正在显示 Xbox，只要电脑仍在运行，也能从键盘切回来。
+<picture>
+  <source media="(max-width: 560px)" srcset="docs/assets/RedmiAuto-Mobile-1080x1920-60.jpg">
+  <img src="docs/assets/RedmiAuto-4K60.jpg" alt="电脑与 Xbox 共用一台 REDMI G Pro 27U 2026 显示器" width="100%">
+</picture>
+
+<p align="center">
+  <strong>18 秒宣传片</strong>
+  &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/download/v1.0.0/RedmiAuto-Mobile-1080x1920-60.mp4">下载手机竖版</a>
+  &nbsp; · &nbsp; 60 fps
+</p>
+
+RedmiAuto 在 Windows 托盘运行，通过局域网切换 **REDMI G Pro 27U 2026** 的输入源。电脑保持唤醒时，即使屏幕正在显示 Xbox，也能用键盘切回桌面。键盘上没有 Copilot 键？单击托盘图标，或在设置里换一个快捷键。
 
 ## 第一次使用
 
@@ -47,13 +57,12 @@
 
 **默认关闭。** 手动模式下，程序不在后台查询 Xbox。要启用联动，请填写 Xbox 的局域网 IPv4 地址，打开「自动联动 Xbox」并保存。此时电脑、显示器和 Xbox 需要能在局域网内相互通信。
 
-程序先记录主机当前状态。此后，主机从无响应变为连续两次应答时切到 Xbox，之前在线的主机连续六次无响应时切回电脑。暂时掉线也可能被判断为关机。此功能依赖 Xbox 的网络响应，实际表现会受待机模式和网络环境影响。
+开启后，程序先记录主机状态。Xbox 恢复在线并连续应答两次后，显示器切到 Xbox。连续六次收不到应答时，程序切回电脑。主机断网也会触发这一操作。
 
 ## 兼容性与排查
 
 - **平台**　Windows 10 / 11 x64，原生 C++17 单文件程序，界面为简体中文。发布包未做代码签名，可从 [Releases](https://github.com/RylanTu/RedmiAuto/releases/latest) 获取 SHA-256 校验值。
-- **显示器**　目标机型为 REDMI G Pro 27U 2026（XMI3009）。电脑可选 HDMI 1、HDMI 2、DP 或 USB-C，Xbox 可选 HDMI 1 或 HDMI 2。其他型号和 2025 款未适配。
-- **支持范围**　已在目标机型读取设备名和四个输入，并收到 Xbox 的局域网应答。完整的实机开关机联动和画面切换尚未确认。
+- **显示器**　目标机型为 REDMI G Pro 27U 2026（XMI3009）。电脑可选 HDMI 1、HDMI 2、DP 或 USB-C，Xbox 可选 HDMI 1 或 HDMI 2。
 
 <details>
 <summary><strong>按快捷键没有反应</strong></summary>
@@ -91,5 +100,3 @@ Set-Location RedmiAuto
 ---
 
 [MIT 许可证](LICENSE) · [RylanTu](https://github.com/RylanTu) · 感谢 [MonitorBar](https://github.com/Binaryify/MonitorBar) 与 [OpenXbox](https://openxbox.org/smartglass-documentation/simple_message/) 提供的协议资料。
-
-本项目由社区独立开发，与小米、REDMI、微软及 Xbox 无官方关联。

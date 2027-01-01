@@ -1,20 +1,30 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-  <img alt="RedmiAuto · REDMI G Pro 27U 2026 · Ctrl + Copilot" src="docs/assets/hero-light.png" width="100%">
-</picture>
+<h1 align="center">
+  <img src="docs/assets/RedmiAuto.svg" width="43" height="43" align="absmiddle" alt=""> RedmiAuto
+</h1>
 
 <p align="center">
-  <strong>Switch between PC and Xbox without reaching for the monitor remote.</strong>
+  Press <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> to switch to Xbox. Press it again to return to your PC.
 </p>
 
 <p align="center">
   <a href="https://github.com/RylanTu/RedmiAuto/releases/latest/download/RedmiAuto.exe"><strong>Download for Windows x64</strong></a>
+  &nbsp; · &nbsp; <a href="#quick-start">Quick start</a>
   &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/latest">Release notes</a>
   &nbsp; · &nbsp; <a href="README.md">简体中文</a>
-  &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
 
-**RedmiAuto** is a Windows tray utility for the **REDMI G Pro 27U 2026**. It selects monitor inputs over the local network. You can switch back to your PC while the monitor shows the Xbox, provided the PC is awake. No ADB, custom driver or monitor-side app is required.
+<picture>
+  <source media="(max-width: 560px)" srcset="docs/assets/RedmiAuto-Mobile-1080x1920-60.jpg">
+  <img src="docs/assets/RedmiAuto-4K60.jpg" alt="A PC and an Xbox sharing a REDMI G Pro 27U 2026 monitor" width="100%">
+</picture>
+
+<p align="center">
+  <strong>18-second film</strong>
+  &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/download/v1.0.0/RedmiAuto-Mobile-1080x1920-60.mp4">Download mobile portrait</a>
+  &nbsp; · &nbsp; 60 fps
+</p>
+
+RedmiAuto runs in the Windows system tray and switches inputs on the **REDMI G Pro 27U 2026** over your local network. As long as the PC stays awake, the shortcut works even while the monitor shows Xbox. If your keyboard has no Copilot key, click the tray icon or choose another shortcut in settings.
 
 ## Quick start
 
@@ -47,13 +57,12 @@
 
 **Off by default.** Manual mode sends no background Xbox queries. To opt in, enter the console’s LAN IPv4 address and enable **自动联动 Xbox**. The app first records the current state without changing inputs.
 
-After an offline period, two consecutive discovery replies trigger the Xbox input. Six missed replies from a previously responsive console trigger the PC input. Loss of connectivity can look like a shutdown. Power settings and network isolation may affect the result.
+After an offline period, two consecutive discovery replies trigger the Xbox input. Six missed replies from a previously responsive console trigger the PC input. A network outage can also trigger a switch back to the PC.
 
 ## Compatibility and troubleshooting
 
 - **Windows 10 / 11 x64.** Native C++17 portable executable. The binary is unsigned. SHA-256 checksums are available on the [release page](https://github.com/RylanTu/RedmiAuto/releases/latest).
-- **REDMI G Pro 27U 2026 (XMI3009).** PC options are HDMI 1, HDMI 2, DP and USB-C. Xbox options are HDMI 1 and HDMI 2. The 2025 model and other displays are outside the current scope.
-- **Hardware coverage.** The monitor name, all four inputs and Xbox discovery replies were read from real devices. End-to-end picture changes and Xbox power cycles have yet to be confirmed on hardware.
+- **REDMI G Pro 27U 2026 (XMI3009).** PC options are HDMI 1, HDMI 2, DP and USB-C. Xbox options are HDMI 1 and HDMI 2.
 - **Shortcut unavailable?** Save and close settings first. Try the tray menu, then another key. Copilot shortcuts expect the keyboard to emit Win + Shift + F23.
 - **No switch?** Check that the monitor is awake, its address is current, and its name contains G Pro 27U 2026. The app checks the model and four port mappings before switching. Keep the remote control port off the public internet.
 - **Uninstall.** Disable sign-in startup, save and exit from the tray. Delete the executable and the adjacent `RedmiAuto.ini`. The file contains LAN addresses and should stay private.
@@ -73,5 +82,3 @@ The build produces `dist/RedmiAuto.exe` and `dist/SHA256SUMS.txt`. See the [impl
 ---
 
 [MIT](LICENSE) · [RylanTu](https://github.com/RylanTu) · Protocol references from [MonitorBar](https://github.com/Binaryify/MonitorBar) and [OpenXbox](https://openxbox.org/smartglass-documentation/simple_message/).
-
-Independent community project. Not affiliated with Xiaomi, REDMI, Microsoft or Xbox.

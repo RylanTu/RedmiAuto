@@ -16,6 +16,7 @@
 #include <windows.data.json.h>
 #include <wrl/client.h>
 #include <initializer_list>
+#include <atomic>
 #include <cstdio>
 #include <cwchar>
 #include <cwctype>
@@ -25,6 +26,10 @@
 #include <gdiplus.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <dbt.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
 using Microsoft::WRL::ComPtr;
 using namespace ABI::Windows::Data::Json;
 using Str = const wchar_t*;
@@ -47,6 +52,7 @@ struct Settings {
     int pc = 0, game = 1, key = 0;
     wchar_t monitor[32] = L"", xbox[32] = L"";
     bool follow = false;
+    bool sound = true;
 };
 static bool local(Str ip) {
     IN_ADDR a{};
@@ -62,7 +68,7 @@ static bool valid(const Settings& c) {
 }
 static wchar_t exe[MAX_PATH], ini[MAX_PATH + 32], cmd[MAX_PATH + 32];
 static Str runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", runName = L"RedmiAutoInput";
-// Keep the six-line format used by existing portable installations.
+// The first six fields stay compatible with existing portable installations.
 static bool load(Settings& s) {
     FILE* f = _wfopen(ini, L"rb");
     if (!f)
@@ -75,7 +81,7 @@ static bool load(Settings& s) {
     char* p = (char*)data;
     if (!memcmp(p, "\xEF\xBB\xBF", 3))
         p += 3;
-    wchar_t line[6][32] = {};
+    wchar_t line[7][32] = {};
     for (auto& l : line) {
         size_t len = strcspn(p, "\r\n");
         if (len >= 32)
@@ -98,6 +104,9 @@ static bool load(Settings& s) {
     wcscpy(t.monitor, line[3]);
     wcscpy(t.xbox, line[4]);
     t.follow = line[5][0] == '1';
+    if (line[6][0] && wcscmp(line[6], L"0") && wcscmp(line[6], L"1"))
+        return false;
+    t.sound = line[6][0] != '0';
     if (!valid(t))
         return false;
     s = t;
@@ -109,8 +118,8 @@ static bool save(const Settings& s) {
     FILE* f = _wfopen(temp, L"wb");
     if (!f)
         return false;
-    bool ok = fprintf(f, "%d\r\n%d\r\n%d\r\n%ls\r\n%ls\r\n%d\r\n", s.pc, s.game, s.key, s.monitor,
-                      s.xbox, s.follow) > 0;
+    bool ok = fprintf(f, "%d\r\n%d\r\n%d\r\n%ls\r\n%ls\r\n%d\r\n%d\r\n", s.pc, s.game, s.key, s.monitor,
+                      s.xbox, s.follow, s.sound) > 0;
     if (fclose(f) != 0)
         ok = false;
     if (ok && MoveFileExW(temp, ini, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -313,20 +322,261 @@ static bool reply(const unsigned char* b, int n) {
     return n >= 16 && b[0] == 221 && b[1] == 1 && b[2] * 256 + b[3] == n - 6 && b[10] == 0 &&
            b[11] == 1 && b[12] * 256 + b[13] + 14 < n;
 }
-enum { Tip = WM_APP + 1, Read = WM_APP + 2, Done = WM_APP + 3, Tick = 1, Go = 101, Key = 103 };
+enum {
+    Tip = WM_APP + 1,
+    Read = WM_APP + 2,
+    Done = WM_APP + 3,
+    SoundDone = WM_APP + 5,
+    Tick = 1,
+    SoundTick = 2,
+    Go = 101,
+    Key = 103
+};
 static Settings cfg;
 static Follow state;
-static HWND win, pc, game, hot, monitor, xbox, follow, login;
+static HWND win, pc, game, hot, monitor, xbox, follow, login, sound;
 static HINSTANCE instance;
 
 static HICON image;
 
 static SOCKET sock = INVALID_SOCKET;
+static bool socketsReady = false;
 static NOTIFYICONDATAW tray{};
 static UINT taskbar;
 static bool enabled = false, visibleIcon = false, pending = false, busy = false;
 static int toXbox = 0, scale = 96;
 static wchar_t lastTip[128]{};
+namespace audio {
+enum Result { Ready, Missing, Error, Other, Inactive };
+// Windows provides active desktop paths even when the monitor keeps HDMI connected.
+static int desktop() {
+    DISPLAYCONFIG_PATH_INFO paths[32];
+    DISPLAYCONFIG_MODE_INFO modes[128];
+    UINT32 np = _countof(paths), nm = _countof(modes);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths, &nm, modes, nullptr))
+        return -1;
+    bool incomplete = false;
+    for (UINT32 i = 0; i < np; ++i) {
+        const auto& target = paths[i].targetInfo;
+        DISPLAYCONFIG_TARGET_DEVICE_NAME name{};
+        name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof name, target.adapterId,
+                       target.id};
+        if (DisplayConfigGetDeviceInfo(&name.header)) {
+            incomplete = true;
+            continue;
+        }
+        constexpr wchar_t path[] = L"\\\\?\\DISPLAY#XMI3009#";
+        if (!_wcsnicmp(name.monitorDevicePath, path, _countof(path) - 1))
+            return 1;
+    }
+    return incomplete ? -1 : 0;
+}
+
+// Only SetDefaultEndpoint is used from the Windows PolicyConfig COM interface.
+// Keep the ten preceding vtable slots. This interface is outside the public SDK.
+struct Policy : IUnknown {
+    virtual void GetMixFormat() = 0;
+    virtual void GetDeviceFormat() = 0;
+    virtual void ResetDeviceFormat() = 0;
+    virtual void SetDeviceFormat() = 0;
+    virtual void GetProcessingPeriod() = 0;
+    virtual void SetProcessingPeriod() = 0;
+    virtual void GetShareMode() = 0;
+    virtual void SetShareMode() = 0;
+    virtual void GetPropertyValue() = 0;
+    virtual void SetPropertyValue() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDefaultEndpoint(LPCWSTR, ERole) = 0;
+};
+constexpr CLSID client = {0x870af99c, 0x171d, 0x4f9e, {0xaf, 0x0d, 0xe6, 0x3d, 0xf4, 0x0c, 0x2b, 0xc9}};
+constexpr IID policyId = {0xf8679f50, 0x850a, 0x41cf, {0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8}};
+struct Property {
+    PROPVARIANT v{};
+    Property(IPropertyStore* store, REFPROPERTYKEY key) {
+        store->GetValue(key, &v);
+    }
+    ~Property() {
+        PropVariantClear(&v);
+    }
+    Str text() const {
+        return v.vt == VT_LPWSTR && v.pwszVal ? v.pwszVal : L"";
+    }
+};
+enum Endpoint { External, Internal, Unmanaged };
+static Endpoint identify(IMMDevice* dev) {
+    ComPtr<IPropertyStore> store;
+    if (FAILED(dev->OpenPropertyStore(STGM_READ, &store)))
+        return Unmanaged;
+    Property form(store.Get(), PKEY_AudioEndpoint_FormFactor);
+    if (form.v.vt != VT_UI4)
+        return Unmanaged;
+    if (form.v.ulVal == DigitalAudioDisplayDevice) {
+        Property name(store.Get(), PKEY_Device_FriendlyName);
+        if (token(name.text(), L"mimonitor", true) || token(name.text(), L"gpro27u", true))
+            return External;
+    } else if (form.v.ulVal == Speakers) {
+        Property bus(store.Get(), PKEY_Device_EnumeratorName);
+        if (!_wcsicmp(bus.text(), L"INTELAUDIO") || !_wcsicmp(bus.text(), L"HDAUDIO"))
+            return Internal;
+    }
+    return Unmanaged;
+}
+struct DeviceId {
+    LPWSTR id = nullptr;
+    ~DeviceId() {
+        CoTaskMemFree(id);
+    }
+    bool matches(Str value) const {
+        return id && !_wcsicmp(id, value);
+    }
+};
+static std::atomic<unsigned> revision{};
+static Result route(bool xboxSelected, unsigned expected) {
+    int active = xboxSelected ? 0 : desktop();
+    if (active < 0)
+        return Error;
+    ComPtr<IMMDeviceEnumerator> devices;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&devices))))
+        return Error;
+    const Endpoint target = active ? External : Internal;
+    const Result done = active || xboxSelected ? Ready : Inactive;
+    // On login and after most display events the right output is already selected.
+    // Avoid a full endpoint scan and PolicyConfig activation in that case.
+    ComPtr<IMMDevice> current;
+    if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &current)))
+        return Error;
+    const Endpoint initial = identify(current.Get());
+    if (initial == Unmanaged)
+        return Other;
+    if (initial == target) {
+        ComPtr<IMMDevice> media;
+        DeviceId first, second;
+        if (SUCCEEDED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia, &media)) &&
+            SUCCEEDED(current->GetId(&first.id)) && SUCCEEDED(media->GetId(&second.id)) && second.id &&
+            first.matches(second.id))
+            return done;
+    }
+    ComPtr<IMMDeviceCollection> list;
+    UINT count = 0;
+    if (FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &list)) ||
+        FAILED(list->GetCount(&count)))
+        return Error;
+    DeviceId ids[2];
+    unsigned found[2]{};
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> d;
+        if (FAILED(list->Item(i, &d)))
+            continue;
+        auto kind = identify(d.Get());
+        if (kind != Unmanaged && ++found[kind] == 1)
+            d->GetId(&ids[kind].id);
+    }
+    if (found[target] != 1 || !ids[target].id)
+        return Missing;
+    ComPtr<Policy> policy;
+    for (auto role : {eConsole, eMultimedia}) {
+        ComPtr<IMMDevice> current;
+        DeviceId previous;
+        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, role, &current)) ||
+            FAILED(current->GetId(&previous.id)) || !previous.id)
+            return Error;
+        if (ids[target].matches(previous.id))
+            continue;
+        // Leave third-party defaults such as headphones and USB DACs alone.
+        if (!ids[1 - target].matches(previous.id) || found[1 - target] != 1)
+            return Other;
+        if (!policy && FAILED(CoCreateInstance(client, nullptr, CLSCTX_INPROC_SERVER, policyId,
+                                               (void**)policy.GetAddressOf())))
+            return Error;
+        if (revision != expected)
+            return Other;
+        if (FAILED(policy->SetDefaultEndpoint(ids[target].id, role)))
+            return Error;
+    }
+    return done;
+}
+static bool running, queued, waiting, failed, suspended;
+static unsigned attempts;
+static HDEVNOTIFY notifications[2];
+static void cancel() {
+    ++revision;
+    KillTimer(win, SoundTick);
+    waiting = queued = false;
+}
+static void watch(bool on) {
+    cancel();
+    const GUID interfaces[] = {
+        DEVINTERFACE_AUDIO_RENDER,
+        {0xe6f07b5f, 0xee97, 0x4a90, {0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7}}}; // monitor
+    for (unsigned i = 0; i < _countof(interfaces); ++i) {
+        if (notifications[i])
+            UnregisterDeviceNotification(notifications[i]);
+        notifications[i] = nullptr;
+        if (on) {
+            DEV_BROADCAST_DEVICEINTERFACE_W filter{};
+            filter.dbcc_size = sizeof filter;
+            filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+            filter.dbcc_classguid = interfaces[i];
+            notifications[i] = RegisterDeviceNotificationW(win, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+        }
+    }
+}
+static void schedule(UINT delay, unsigned retries = 1) {
+    if (!enabled || !cfg.sound || suspended || busy)
+        return;
+    cancel();
+    attempts = retries;
+    waiting = SetTimer(win, SoundTick, delay, nullptr) != 0;
+}
+struct Job {
+    HWND window;
+    bool toConsole;
+    unsigned serial;
+};
+static Job job;
+static unsigned __stdcall run(void*) {
+    auto task = job;
+    Result result = Error;
+    if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        result = route(task.toConsole, task.serial);
+        CoUninitialize();
+    }
+    PostMessageW(task.window, SoundDone, result, task.serial);
+    return 0;
+}
+static void launch() {
+    if (!waiting || !enabled || busy || suspended || !cfg.sound)
+        return;
+    KillTimer(win, SoundTick);
+    waiting = false;
+    if (running) {
+        queued = true;
+        return;
+    }
+    job = {win, state.selected == 1, revision.load()};
+    auto thread = _beginthreadex(nullptr, 0, run, nullptr, 0, nullptr);
+    if (thread) {
+        running = true;
+        CloseHandle((HANDLE)thread);
+    } else {
+        failed = true;
+    }
+}
+static void complete(WPARAM result, LPARAM serial) {
+    running = false;
+    if (queued) {
+        schedule(20, attempts);
+        return;
+    }
+    if ((unsigned)serial != revision || !enabled || !cfg.sound)
+        return;
+    failed = !attempts && (result == Error || result == Missing);
+    if (attempts &&
+        (result == Missing || result == Error || (result == Inactive && state.selected == 0)))
+        schedule(attempts > 1 ? 1100 : 2400, attempts - 1);
+}
+} // namespace audio
+
 static void update(int status) {
     wchar_t tip[128];
     Str st = !cfg.follow        ? L"手动切换"
@@ -334,10 +584,11 @@ static void update(int status) {
              : state.active < 0 ? L"确认中"
              : state.active     ? L"在线"
                                 : L"无响应";
-    swprintf(tip, 128, L"REDMI  ·  Xbox %ls%ls", st,
+    swprintf(tip, 128, L"REDMI  ·  Xbox %ls%ls%ls", st,
              state.selected < 0 ? L""
              : state.selected   ? L"  ·  上次请求 Xbox"
-                                : L"  ·  上次请求电脑");
+                                : L"  ·  上次请求电脑",
+             cfg.sound && audio::failed ? L"  ·  声音切换失败" : L"");
     if (visibleIcon && !wcscmp(lastTip, tip))
         return;
     wcscpy(lastTip, tip);
@@ -353,6 +604,7 @@ static unsigned __stdcall worker(void*) {
 static void request(int dest) {
     if (!enabled || busy)
         return;
+    audio::cancel();
     toXbox = dest;
     busy = true;
     uintptr_t t = _beginthreadex(nullptr, 0, worker, nullptr, 0, nullptr);
@@ -377,6 +629,12 @@ static void drop() {
     }
 }
 static bool connectXbox() {
+    if (!socketsReady) {
+        WSADATA ws;
+        if (WSAStartup(MAKEWORD(2, 2), &ws))
+            return false;
+        socketsReady = true;
+    }
     sockaddr_in dest{};
     dest.sin_family = AF_INET;
     dest.sin_port = htons(5050);
@@ -436,9 +694,14 @@ static void onReply(WPARAM w, LPARAM l) {
 }
 static void stop() {
     enabled = false;
+    audio::watch(false);
     KillTimer(win, Tick);
     UnregisterHotKey(win, 71);
     drop();
+    if (socketsReady) {
+        WSACleanup();
+        socketsReady = false;
+    }
     if (visibleIcon) {
         Shell_NotifyIconW(NIM_DELETE, &tray);
         visibleIcon = false;
@@ -462,7 +725,7 @@ static bool checked(HWND h) {
 namespace ui {
 using namespace Gdiplus;
 using C = DWORD;
-constexpr int width = 548, height = 654;
+constexpr int width = 548, height = 718;
 static C page, surface, ink, subtle, border, rule, field, hover, edge, accent, link, knob, muted;
 static bool dark = false, hc = false;
 static ULONG_PTR tokenG = 0;
@@ -707,6 +970,11 @@ static void glyph(Graphics& g, int kind, float x, float y) {
         stroke(g, 18, 7, 14, 7, link);
         stroke(g, 4, 19, 4, 15, link);
         stroke(g, 4, 15, 8, 15, link);
+    } else if (kind == 5) {
+        Point speaker[] = {{2, 8}, {6, 8}, {11, 4}, {11, 18}, {6, 14}, {2, 14}};
+        g.DrawPolygon(&p, speaker, _countof(speaker));
+        g.DrawArc(&p, 7, 6, 10, 10, -46, 92);
+        g.DrawArc(&p, 3, 2, 18, 18, -43, 86);
     } else {
         g.DrawArc(&p, 3, 3, 16, 16, -56, 292);
         stroke(g, 11, 1.5f, 11, 10, link, 1.9f);
@@ -751,9 +1019,9 @@ static void paintPage(HWND hw, HDC out) {
         g.Clear(col(page));
         equipment(g);
         card(g, 135, 104);
-        card(g, 282, 172);
-        card(g, 498, 89);
-        for (int y : {187, 336, 402})
+        card(g, 282, 236);
+        card(g, 562, 89);
+        for (int y : {187, 336, 400, 466})
             stroke(g, 42, y, 506, y, rule, .8f);
         for (int i = 0; i < 3; i++)
             glyph(g, i, 42, (i == 0 ? 150 : i == 1 ? 202 : 298));
@@ -761,9 +1029,9 @@ static void paintPage(HWND hw, HDC out) {
             int x = 42 + i * 241;
             HWND e = i ? xbox : monitor;
             bool focus = e == GetFocus();
-            box(g, x, 535, 223, 36, 7, field, focus ? link : edge);
+            box(g, x, 599, 223, 36, 7, field, focus ? link : edge);
             if (focus)
-                stroke(g, x + 6, 570, x + 217, 570, link, 1.7f);
+                stroke(g, x + 6, 634, x + 217, 634, link, 1.7f);
         }
     }
     label(dc, L"信号源切换", 26, 20, 307, 44, headline, ink);
@@ -773,18 +1041,18 @@ static void paintPage(HWND hw, HDC out) {
     label(dc, L"Xbox", 78, 187, 190, 52, latin, ink);
     label(dc, L"切换与启动", 27, 249, 250, 26, heading, ink);
     label(dc, L"切换快捷键", 78, 282, 158, 54, body, ink);
-    label(dc, L"网络地址", 27, 464, 250, 26, heading, ink);
-    label(dc, L"显示器 IP", 43, 505, 214, 27, body, ink);
-    label(dc, L"Xbox IP", 284, 505, 214, 27, body, ink);
+    label(dc, L"网络地址", 27, 528, 250, 26, heading, ink);
+    label(dc, L"显示器 IP", 43, 569, 214, 27, body, ink);
+    label(dc, L"Xbox IP", 284, 569, 214, 27, body, ink);
     if (notice[0])
-        label(dc, notice, 27, 601, 314, 37, small, link);
+        label(dc, notice, 27, 665, 314, 37, small, link);
     else
-        label(dc, L"保存设置不会立即切换画面", 27, 601, 300, 37, small, subtle);
+        label(dc, L"保存设置不会立即切换画面", 27, 665, 300, 37, small, subtle);
 }
 static void status(Str s) {
     wcsncpy(notice, s, 139);
     notice[139] = 0;
-    RECT r{0, px(590), px(351), px(646)};
+    RECT r{0, px(654), px(351), px(710)};
     InvalidateRect(win, &r, FALSE);
 }
 static void paintWidget(HWND h, HDC out) {
@@ -792,7 +1060,7 @@ static void paintWidget(HWND h, HDC out) {
     auto dc = buffer.dc;
     int id = GetDlgCtrlID(h);
     bool hoverNow = hovered == h;
-    bool primary = id == Go, btn = primary, sw = id == 15 || id == 16;
+    bool primary = id == Go, btn = primary, sw = id == 15 || id == 16 || id == 17;
     bool focus = GetFocus() == h;
     bool down = btn && (SendMessageW(h, BM_GETSTATE, 0, 0) & BST_PUSHED);
     bool on = sw && checked(h);
@@ -804,7 +1072,7 @@ static void paintWidget(HWND h, HDC out) {
         renderQuality(g);
         g.Clear(col(primary ? page : surface));
         if (sw) {
-            glyph(g, id == 15 ? 3 : 4, 2, hh / 2 - 11);
+            glyph(g, id == 15 ? 3 : id == 17 ? 5 : 4, 2, hh / 2 - 11);
             float at = hh / 2.f;
             C fill = on ? accent : (hoverNow ? (dark ? 0x727782 : 0x9ba4b0) : knob);
             box(g, 422, at - 11, 42, 22, 11, fill);
@@ -845,10 +1113,14 @@ static void paintWidget(HWND h, HDC out) {
         }
     }
     if (sw) {
-        label(dc, id == 15 ? L"自动联动 Xbox" : L"登录时启动", 38, id == 15 ? 9 : 0, 300,
-              id == 15 ? 23 : hh, body, ink);
+        wchar_t title[64]{};
+        GetWindowTextW(h, title, _countof(title));
+        label(dc, title, 38, id == 16 ? 0 : 8, 350, id == 16 ? hh : 23, body, ink);
+        if (id == 17)
+            label(dc, L"显示电脑画面时用显示器扬声器，其他时候用电脑扬声器", 38, 31, 373, 23, small,
+                  subtle);
         if (id == 15)
-            label(dc, L"开机时切到 Xbox，关机后切回电脑", 38, 32, 335, 23, small, subtle);
+            label(dc, L"开机时切到 Xbox，关机后切回电脑", 38, 31, 335, 23, small, subtle);
     } else if (btn) {
         wchar_t s[64] = {};
         GetWindowTextW(h, s, 64);
@@ -963,15 +1235,17 @@ static void populate(const Settings& c, bool run) {
     pc = combo(318, 143, 190, 11, c.pc, 4);
     game = combo(318, 195, 190, 12, c.game, 2);
     hot = combo(318, 291, 190, Key, c.key, _countof(bindings));
-    follow = child(L"BUTTON", L"自动联动 Xbox", 40, 337, 471, 64, BS_AUTOCHECKBOX, 15);
-    login = child(L"BUTTON", L"登录时启动", 40, 403, 471, 50, BS_AUTOCHECKBOX, 16);
+    sound = child(L"BUTTON", L"声音跟随画面", 40, 337, 471, 62, BS_AUTOCHECKBOX, 17);
+    follow = child(L"BUTTON", L"自动联动 Xbox", 40, 401, 471, 64, BS_AUTOCHECKBOX, 15);
+    login = child(L"BUTTON", L"登录时启动", 40, 467, 471, 50, BS_AUTOCHECKBOX, 16);
+    SendMessageW(sound, BM_SETCHECK, c.sound, 0);
     SendMessageW(follow, BM_SETCHECK, c.follow, 0);
     SendMessageW(login, BM_SETCHECK, run, 0);
-    monitor = child(L"EDIT", c.monitor, 53, 543, 201, 21, ES_AUTOHSCROLL, 13, 2);
-    xbox = child(L"EDIT", c.xbox, 294, 543, 201, 21, ES_AUTOHSCROLL, 14, 2);
+    monitor = child(L"EDIT", c.monitor, 53, 607, 201, 21, ES_AUTOHSCROLL, 13, 2);
+    xbox = child(L"EDIT", c.xbox, 294, 607, 201, 21, ES_AUTOHSCROLL, 14, 2);
     for (HWND h : {monitor, xbox})
         SendMessageW(h, EM_SETLIMITTEXT, 15, 0);
-    apply = child(L"BUTTON", L"保存并收起", 360, 597, 167, 45, BS_DEFPUSHBUTTON, Go);
+    apply = child(L"BUTTON", L"保存并收起", 360, 661, 167, 45, BS_DEFPUSHBUTTON, Go);
 }
 } // namespace ui
 static bool editing = false;
@@ -1002,6 +1276,7 @@ static void start(bool write) {
         GetWindowTextW(monitor, c.monitor, 32);
         GetWindowTextW(xbox, c.xbox, 32);
         c.follow = checked(follow);
+        c.sound = checked(sound);
         if (c.pc == c.game) {
             ui::status(L"电脑和 Xbox 需要选择不同的输入接口。");
             SetFocus(game);
@@ -1029,16 +1304,20 @@ static void start(bool write) {
     }
     cfg = c;
     enabled = true;
+    if (editing)
+        state.selected = savedSelection;
     update(1);
     if (!visibleIcon) {
         panel(L"无法创建托盘图标，请稍后重试。");
         return;
     }
-    if (editing)
-        state.selected = savedSelection;
     editing = false;
     ShowWindow(win, SW_HIDE);
     ui::clear();
+    if (cfg.sound) {
+        audio::watch(true);
+        audio::schedule(180, 2);
+    }
     if (cfg.follow)
         tick();
 }
@@ -1127,6 +1406,20 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_TIMER:
             if (w == Tick)
                 tick();
+            if (w == SoundTick)
+                audio::launch();
+            return 0;
+        case WM_DISPLAYCHANGE:
+            audio::schedule(480);
+            return 0;
+        case WM_DEVICECHANGE:
+            if (w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE)
+                audio::schedule(480);
+            return TRUE;
+        case SoundDone:
+            audio::complete(w, l);
+            if (enabled)
+                update(1);
             return 0;
         case Read:
             onReply(w, l);
@@ -1135,6 +1428,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             busy = false;
             if (!w) {
                 state.selected = toXbox;
+                audio::schedule(40, 2);
                 update(1);
             } else {
                 tray.uFlags = NIF_INFO;
@@ -1153,8 +1447,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_POWERBROADCAST:
             if (w == PBT_APMSUSPEND) {
+                audio::suspended = true;
+                audio::cancel();
                 KillTimer(h, Tick);
                 drop();
+            }
+            if (w == PBT_APMRESUMEAUTOMATIC) {
+                audio::suspended = false;
+                audio::schedule(1000, 2);
             }
             if (w == PBT_APMRESUMEAUTOMATIC && enabled && cfg.follow) {
                 drop();
@@ -1189,9 +1489,6 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, LPWSTR args, int) {
     wcscpy(ini, exe);
     wcscpy(wcsrchr(ini, L'\\') + 1, L"RedmiAuto.ini");
     swprintf(cmd, _countof(cmd), L"\"%ls\" --tray", exe);
-    WSADATA ws;
-    if (WSAStartup(MAKEWORD(2, 2), &ws))
-        return 2;
     bool loaded = load(cfg);
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\RedmiAutoInput_v2");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -1204,7 +1501,6 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, LPWSTR args, int) {
         }
         if (mutex)
             CloseHandle(mutex);
-        WSACleanup();
         return 0;
     }
     SetProcessDPIAware();
@@ -1253,6 +1549,5 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, LPWSTR args, int) {
     ui::cleanup();
     DestroyIcon(image);
     CloseHandle(mutex);
-    WSACleanup();
     return 0;
 }

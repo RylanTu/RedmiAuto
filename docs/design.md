@@ -37,6 +37,16 @@ flowchart LR
 
 接口参考 [MonitorBar 的局域网遥控实现](https://github.com/Binaryify/MonitorBar/blob/b7552244a49fd9462316bc4919c25b955a20a9c7/internal/mitv/mitv.go)。
 
+## 声音跟随画面
+
+「声音跟随画面」默认开启，可独立于 Xbox 联动使用。启动、收起设置、换源成功、显示配置改变、设备插拔和唤醒时，程序合并短时间内的通知，按需检查一次。音频设备还在初始化时，最多再检查两次。空闲时没有音频轮询或常驻音频工作线程。
+
+- **判断画面**　用 [QueryDisplayConfig](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-querydisplayconfig) 检查 Windows 当前启用的显示路径，识别 XMI3009。显示器接受 Xbox 指令后，优先使用内置扬声器，直到在程序中切回电脑。这样即使显卡仍保持 HDMI 连接，电脑声音也能正常播放。
+- **选择设备**　通过 Windows Core Audio 识别 Mi Monitor 或 G Pro 27U 显示音频，以及 INTELAUDIO 或 HDAUDIO 上的内置扬声器。默认输出已经匹配时跳过设备列表枚举。多个同类设备无法区分时保留现状。
+- **切换输出**　使用 Windows 的非公开 PolicyConfig 接口设置普通和多媒体播放角色，保留通信设备、录音设备及各应用的独立设置。未确认换源成功时不触发切换。若接口调用失败，可在托盘图标提示中查看。
+
+显示器的输入列表不提供当前选中项。如果用遥控器换源且 Windows 显示路径保持不变，在托盘菜单中重新指定一次目标即可同步。
+
 ## Xbox 联动
 
 程序只向用户指定的 Xbox 地址发送 SmartGlass 发现请求，使用 UDP 5050。它不会扫描网段、唤醒主机、登录微软账号或发送关机命令。关闭联动时不创建这个轮询套接字。
@@ -50,7 +60,7 @@ flowchart LR
 
 ## 本地数据
 
-`RedmiAuto.ini` 与可执行文件位于同一目录，依次保存电脑输入索引、Xbox 输入索引、快捷键索引、显示器地址、Xbox 地址、联动开关。这里的索引是界面选项的序号，与上面的遥控编号不同。请勿在 Issue 中上传实际配置。
+`RedmiAuto.ini` 与可执行文件位于同一目录，依次保存电脑输入索引、Xbox 输入索引、快捷键索引、显示器地址、Xbox 地址、Xbox 联动开关和声音跟随开关。旧版六行配置直接沿用，声音跟随默认开启。这里的索引是界面选项的序号，与上面的遥控编号不同。请勿在 Issue 中上传实际配置。
 
 开启登录启动时，仅写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名为 `RedmiAutoInput`。启动参数为 `--tray`。关闭选项时只移除指向当前程序的记录。
 

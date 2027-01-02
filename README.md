@@ -3,12 +3,13 @@
 </h1>
 
 <p align="center">
-  按 <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> 切到 Xbox，再按一次切回电脑。
+  按 <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> 在电脑与 Xbox 之间切换，电脑声音跟着画面走。
 </p>
 
 <p align="center">
   <a href="https://github.com/RylanTu/RedmiAuto/releases/latest/download/RedmiAuto.exe"><strong>下载 Windows x64 版</strong></a>
   &nbsp; · &nbsp; <a href="#第一次使用">快速上手</a>
+  &nbsp; · &nbsp; <a href="#声音跟随画面">声音跟随</a>
   &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/latest">版本说明</a>
   &nbsp; · &nbsp; <a href="README.en.md">English</a>
 </p>
@@ -27,6 +28,20 @@
 
 RedmiAuto 在 Windows 托盘运行，通过局域网切换 **REDMI G Pro 27U 2026** 的输入源。电脑保持唤醒时，即使屏幕正在显示 Xbox，也能用键盘切回桌面。键盘上没有 Copilot 键？单击托盘图标，或在设置里换一个快捷键。
 
+## 声音跟随画面
+
+**v1.1 新增，默认开启。** 切到 Xbox 后，你仍然可以从电脑扬声器听到消息提醒。切回桌面，电脑声音就回到显示器。
+
+| 画面 | 电脑声音从哪里播放 |
+| --- | --- |
+| 显示器显示电脑桌面 | 显示器扬声器 |
+| 通过 RedmiAuto 切到 Xbox | 电脑内置扬声器 |
+| 断开显示器或在 Windows 中停用外屏 | 电脑内置扬声器 |
+
+「声音跟随画面」和「自动联动 Xbox」可以分别开关。程序保留你选择的耳机、USB 声卡和默认通信设备。单独指定了输出设备的应用会继续使用自己的设置。
+
+**从 v1.0 升级**　右键托盘图标，选择「退出」。用新版替换原目录中的 `RedmiAuto.exe`，保留旁边的 `RedmiAuto.ini`，再打开程序即可沿用原设置。
+
 ## 第一次使用
 
 1. **连接网络。** 电脑和显示器接入同一个可信局域网，在显示器的「设置 → 网络」里找到 IPv4 地址。
@@ -34,12 +49,12 @@ RedmiAuto 在 Windows 托盘运行，通过局域网切换 **REDMI G Pro 27U 202
 3. **保存并收起。** 程序会进入系统托盘，当前画面保持不变。按住 <kbd>Ctrl</kbd> 再按 <kbd>Copilot</kbd> 切到 Xbox，再按一次切回电脑。
 
 <p align="center">
-  <img width="48%" src="docs/assets/settings-light.png" alt="浅色界面，电脑接 HDMI 1，Xbox 接 HDMI 2">
+  <img width="48%" src="docs/assets/settings-light.png" alt="浅色界面，声音跟随开启，手动换源只需填写显示器 IP">
   &nbsp;
-  <img width="48%" src="docs/assets/settings-dark.png" alt="深色界面，使用默认快捷键，自动联动关闭">
+  <img width="48%" src="docs/assets/settings-dark.png" alt="深色界面，开启声音跟随、Xbox 自动联动和登录启动">
 </p>
 
-<p align="center"><sub>界面随 Windows 切换浅色或深色。图中地址仅作示例，首次打开时两栏均为空。</sub></p>
+<p align="center"><sub>左图为手动换源，右图额外开启了 Xbox 联动和登录启动。界面随 Windows 切换主题，图中地址仅作示例。</sub></p>
 
 ## 日常操作
 
@@ -47,6 +62,7 @@ RedmiAuto 在 Windows 托盘运行，通过局域网切换 **REDMI G Pro 27U 202
 | --- | --- |
 | 在两个输入之间切换 | <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> 或单击托盘图标 |
 | 指定画面来源 | 右键托盘图标，选择「切到电脑」或「切到 Xbox」 |
+| 自动切换电脑声音 | 在「切换与启动」中开启「声音跟随画面」 |
 | 换一个快捷键 | 打开「切换快捷键」，可选 Alt + Copilot、F9、F10、Scroll Lock、Pause、F13、F14，或禁用快捷键 |
 | 更改设置 | 再次双击程序，或右键托盘图标选择「设置与状态」 |
 | 重启后继续使用 | 勾选「登录时启动」并保存，下次登录 Windows 时自动收起到托盘 |

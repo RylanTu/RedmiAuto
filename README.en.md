@@ -3,12 +3,13 @@
 </h1>
 
 <p align="center">
-  Press <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> to switch to Xbox. Press it again to return to your PC.
+  Press <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> to switch between PC and Xbox. PC audio follows the picture.
 </p>
 
 <p align="center">
   <a href="https://github.com/RylanTu/RedmiAuto/releases/latest/download/RedmiAuto.exe"><strong>Download for Windows x64</strong></a>
   &nbsp; · &nbsp; <a href="#quick-start">Quick start</a>
+  &nbsp; · &nbsp; <a href="#audio-follows-the-picture">Audio</a>
   &nbsp; · &nbsp; <a href="https://github.com/RylanTu/RedmiAuto/releases/latest">Release notes</a>
   &nbsp; · &nbsp; <a href="README.md">简体中文</a>
 </p>
@@ -27,6 +28,20 @@
 
 RedmiAuto runs in the Windows system tray and switches inputs on the **REDMI G Pro 27U 2026** over your local network. As long as the PC stays awake, the shortcut works even while the monitor shows Xbox. If your keyboard has no Copilot key, click the tray icon or choose another shortcut in settings.
 
+## Audio follows the picture
+
+**New in v1.1 and on by default.** Switch to Xbox and you can still hear notifications through your PC speakers. Return to the desktop and the monitor plays PC audio again.
+
+| Display state | PC audio output |
+| --- | --- |
+| The monitor shows your desktop | Monitor speakers |
+| You switch to Xbox with RedmiAuto | Built-in PC speakers |
+| You disconnect the monitor or disable it in Windows | Built-in PC speakers |
+
+**声音跟随画面** works independently of Xbox automation. The app leaves headphones, USB audio devices and the default communications device alone. Apps with their own output selection keep that setting.
+
+**Upgrading from v1.0?** Select **退出** from the tray menu. Replace `RedmiAuto.exe` in its original folder, keep `RedmiAuto.ini` beside it and reopen the app to reuse your settings.
+
 ## Quick start
 
 1. Connect the PC and monitor to the same trusted LAN. Find the monitor’s IPv4 address under its network settings.
@@ -34,12 +49,12 @@ RedmiAuto runs in the Windows system tray and switches inputs on the **REDMI G P
 3. Click **保存并收起** to save and minimize to the tray. The current picture stays in place. Press <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> once for Xbox and again for PC.
 
 <p align="center">
-  <img width="48%" src="docs/assets/settings-light.png" alt="Light theme with HDMI 1 for PC and HDMI 2 for Xbox">
+  <img width="48%" src="docs/assets/settings-light.png" alt="Light theme with audio routing on and only the monitor address filled in">
   &nbsp;
-  <img width="48%" src="docs/assets/settings-dark.png" alt="Dark theme with the default shortcut and automatic switching off">
+  <img width="48%" src="docs/assets/settings-dark.png" alt="Dark theme with audio routing, Xbox automation and sign-in startup enabled">
 </p>
 
-<p align="center"><sub>The interface is in Simplified Chinese and follows the Windows theme. Both IP fields start empty. The screenshots use sample addresses.</sub></p>
+<p align="center"><sub>Manual switching on the left. Xbox automation and sign-in startup enabled on the right. The Simplified Chinese UI follows the Windows theme. Addresses are examples.</sub></p>
 
 ## Controls
 
@@ -47,6 +62,7 @@ RedmiAuto runs in the Windows system tray and switches inputs on the **REDMI G P
 | --- | --- |
 | Toggle inputs | Press <kbd>Ctrl</kbd> + <kbd>Copilot</kbd> or click the tray icon. |
 | Select a specific input | Right-click the icon and choose **切到电脑** (PC) or **切到 Xbox**. |
+| Route PC audio automatically | Turn on **声音跟随画面** under **切换与启动**. |
 | Change or disable the shortcut | Under **切换快捷键**, choose Alt + Copilot, F9, F10, Scroll Lock, Pause, F13, F14 or **禁用快捷键**. |
 | Edit settings | Reopen the app or select **设置与状态** from the tray menu. |
 | Start in the tray at sign-in | Turn on **登录时启动** and save. |
